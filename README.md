@@ -14,6 +14,8 @@ Use NPM to install this extension.
 npm install --save @xertified/pfnc
 ```
 
+On Windows (x64) a prebuilt, code signed binary from the package is used. On other platforms the extension is compiled during install, which requires a C++ compiler with support for C++17. The extension uses Node-API, so it does not need to be rebuilt when Node.js is upgraded.
+
 ## Usage
 
 Find all applications connected against remote port 443:

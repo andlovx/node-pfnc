@@ -1,0 +1,38 @@
+// --------------------------------------------------------
+// Program path using network connection port (PFNC)
+// License: MIT
+//
+// Version resource of pfnc.node (shown under Properties > Details).
+// --------------------------------------------------------
+
+#include <winver.h>
+#include "version.h"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION PFNC_VERSION_NUMBER
+PRODUCTVERSION PFNC_VERSION_NUMBER
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_DLL
+FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Xertified AB"
+            VALUE "FileDescription", "Path of program using network port (PFNC)"
+            VALUE "FileVersion", PFNC_VERSION_STRING
+            VALUE "InternalName", "pfnc"
+            VALUE "LegalCopyright", "Copyright (C) Xertified AB. MIT license."
+            VALUE "OriginalFilename", "pfnc.node"
+            VALUE "ProductName", "PFNC extension for Node.js"
+            VALUE "ProductVersion", PFNC_VERSION_STRING
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

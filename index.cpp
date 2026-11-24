@@ -5,147 +5,106 @@
 // Copyright (C) 2024 Anders Lövgren, Xertified AB.
 // --------------------------------------------------------
 
-#include <node.h>
+#include <napi.h>
 #include "lib/scanner.hpp"
+
+//
+// The extension is built against Node-API, so one binary works with every
+// Node.js version that has the Node-API version set in binding.gyp.
+//
 
 namespace PFNC
 {
-    using v8::Array;
-    using v8::Context;
-    using v8::Exception;
-    using v8::FunctionCallbackInfo;
-    using v8::Integer;
-    using v8::Isolate;
-    using v8::Local;
-    using v8::Object;
-    using v8::String;
-    using v8::Template;
-    using v8::Value;
-
-    void SetOptions(const FunctionCallbackInfo<Value> &args, Options &options)
+    bool SetOptions(const Napi::Env &env, const Napi::Object &object, Options &options)
     {
-        Isolate *isolate = Isolate::GetCurrent();
-
-        Local<Context> context = isolate->GetCurrentContext();
-        Local<Object> object = args[0]->ToObject(context).ToLocalChecked();
-        Local<Array> properties = object->GetOwnPropertyNames(context).ToLocalChecked();
-
-        for (int i = 0, l = properties->Length(); i < l; i++)
+        if (object.Has("origin"))
         {
-            Local<Value> localKey = properties->Get(context, i).ToLocalChecked();
-            Local<Value> localVal = object->Get(context, localKey).ToLocalChecked();
+            Napi::Value value = object.Get("origin");
 
-            std::string key = *String::Utf8Value(isolate, localKey);
-            std::string val = *String::Utf8Value(isolate, localVal);
-
-            if (key == "origin")
+            if (!value.IsString())
             {
-                if (!localVal->IsString())
-                {
-                    isolate->ThrowException(Exception::TypeError(
-                        String::NewFromUtf8(isolate, "Expected string for origin").ToLocalChecked()));
-                    return;
-                }
-                if (val != "local" && val != "remote" && val != "both")
-                {
-                    isolate->ThrowException(Exception::TypeError(
-                        String::NewFromUtf8(isolate, "Invalid argument for origin").ToLocalChecked()));
-                    return;
-                }
-
-                if (val == "local")
-                {
-                    options.source.origin = PortOrigin::Local;
-                }
-                else if (val == "remote")
-                {
-                    options.source.origin = PortOrigin::Remote;
-                }
-                else if (val == "both")
-                {
-                    options.source.origin = PortOrigin::Either;
-                }
+                Napi::TypeError::New(env, "Expected string for origin").ThrowAsJavaScriptException();
+                return false;
             }
 
-            if (key == "port")
+            std::string origin = value.As<Napi::String>().Utf8Value();
+
+            if (origin == "local")
             {
-                if (!localVal->IsNumber())
-                {
-                    isolate->ThrowException(Exception::TypeError(
-                        String::NewFromUtf8(isolate, "Expected number for port").ToLocalChecked()));
-                    return;
-                }
-                else
-                {
-                    options.source.port = static_cast<uint16_t>(localVal->ToNumber(context).ToLocalChecked()->Value());
-                }
+                options.source.origin = PortOrigin::Local;
             }
+            else if (origin == "remote")
+            {
+                options.source.origin = PortOrigin::Remote;
+            }
+            else if (origin == "both")
+            {
+                options.source.origin = PortOrigin::Either;
+            }
+            else
+            {
+                Napi::TypeError::New(env, "Invalid argument for origin").ThrowAsJavaScriptException();
+                return false;
+            }
+        }
+
+        if (object.Has("port"))
+        {
+            Napi::Value value = object.Get("port");
+
+            if (!value.IsNumber())
+            {
+                Napi::TypeError::New(env, "Expected number for port").ThrowAsJavaScriptException();
+                return false;
+            }
+
+            options.source.port = static_cast<uint16_t>(value.As<Napi::Number>().Uint32Value());
         }
 
         if (options.runtime.debug)
         {
             std::cout << options << std::endl;
         }
+
+        return true;
     }
 
-    void SetArrayEntry(Local<Array> &array, const Netstat::Entry &entry, const Options &options, bool local, int index)
+    Napi::Object GetEntry(const Napi::Env &env, const Netstat::Entry &entry, const Options &options, bool local)
     {
-        Isolate *isolate = Isolate::GetCurrent();
-
-        Local<Context> context = isolate->GetCurrentContext();
-        Local<Object> object = Object::New(isolate);
+        Napi::Object object = Napi::Object::New(env);
 
         if (options.output.origin)
         {
-            object->Set(context,
-                        String::NewFromUtf8(isolate, "origin").ToLocalChecked(),
-                        String::NewFromUtf8(isolate, local ? "client" : "server").ToLocalChecked())
-                .Check();
-            {
-            }
+            object.Set("origin", Napi::String::New(env, local ? "client" : "server"));
         }
         if (options.output.proto)
         {
-            object->Set(context,
-                        String::NewFromUtf8(isolate, "proto").ToLocalChecked(),
-                        String::NewFromUtf8(isolate, entry.proto.c_str()).ToLocalChecked())
-                .Check();
+            object.Set("proto", Napi::String::New(env, entry.proto));
         }
         if (options.output.port)
         {
-            object->Set(context,
-                        String::NewFromUtf8(isolate, "port").ToLocalChecked(),
-                        Integer::New(isolate, local ? entry.local.port : entry.foreign.port))
-                .Check();
+            object.Set("port", Napi::Number::New(env, local ? entry.local.port : entry.foreign.port));
         }
         if (options.output.pid)
         {
-            object->Set(context,
-                        String::NewFromUtf8(isolate, "pid").ToLocalChecked(),
-                        Integer::New(isolate, entry.pid))
-                .Check();
+            object.Set("pid", Napi::Number::New(env, entry.pid));
         }
         if (options.output.path)
         {
-            object->Set(context,
-                        String::NewFromUtf8(isolate, "path").ToLocalChecked(),
-                        String::NewFromUtf8(isolate, entry.path.c_str()).ToLocalChecked())
-                .Check();
+            object.Set("path", Napi::String::New(env, entry.path));
         }
 
-        array->Set(context, index, object).Check();
+        return object;
     }
 
-    void SetResult(const FunctionCallbackInfo<Value> &args, const Options &options)
+    Napi::Array GetResult(const Napi::Env &env, const Options &options)
     {
-        Isolate *isolate = Isolate::GetCurrent();
+        Napi::Array array = Napi::Array::New(env);
 
-        Local<Array> array = Array::New(isolate);
-
-        int index = 0;
+        uint32_t index = 0;
         Scanner scanner(options);
-        scanner.start([&array, &options, &index](const Netstat::Entry &entry)
-                      { 
+        scanner.start([&env, &array, &options, &index](const Netstat::Entry &entry)
+                      {
                         if (options.runtime.debug)
                         {
                             std::cout << entry << std::endl;
@@ -155,46 +114,54 @@ namespace PFNC
                             options.source.origin == PortOrigin::Local ||
                             options.source.origin == PortOrigin::Either))
                         {
-                            SetArrayEntry(array, entry, options, false, index++); 
+                            array.Set(index++, GetEntry(env, entry, options, false));
                         }
                         if (options.source.port == entry.foreign.port && (
                             options.source.origin == PortOrigin::Remote ||
                             options.source.origin == PortOrigin::Either))
                         {
-                            SetArrayEntry(array, entry, options, true, index++); 
+                            array.Set(index++, GetEntry(env, entry, options, true));
                         } });
 
-        args.GetReturnValue().Set(array);
+        return array;
     }
 
-    void Scan(const FunctionCallbackInfo<Value> &args)
+    Napi::Value Scan(const Napi::CallbackInfo &info)
     {
-        Isolate *isolate = Isolate::GetCurrent();
+        Napi::Env env = info.Env();
 
-        if (args.Length() != 1)
+        if (info.Length() != 1)
         {
-            isolate->ThrowException(Exception::TypeError(
-                String::NewFromUtf8(isolate, "Missing options object").ToLocalChecked()));
-            return;
+            Napi::TypeError::New(env, "Missing options object").ThrowAsJavaScriptException();
+            return env.Undefined();
         }
 
-        if (!args[0]->IsObject())
+        if (!info[0].IsObject())
         {
-            isolate->ThrowException(Exception::TypeError(
-                String::NewFromUtf8(isolate, "Expected object argument").ToLocalChecked()));
-            return;
+            Napi::TypeError::New(env, "Expected object argument").ThrowAsJavaScriptException();
+            return env.Undefined();
         }
 
         Options options;
 
-        SetOptions(args, options);
-        SetResult(args, options);
+        if (!SetOptions(env, info[0].As<Napi::Object>(), options))
+        {
+            return env.Undefined();
+        }
+
+        return GetResult(env, options);
     }
 
-    void Initialize(Local<Object> exports, Local<Value>, void *)
+    Napi::Object Initialize(Napi::Env env, Napi::Object exports)
     {
-        NODE_SET_METHOD(exports, "scan", Scan);
+        exports.Set("scan", Napi::Function::New(env, Scan, "scan"));
+        return exports;
     }
-
-    NODE_MODULE(NODE_GYP_MODULE_NAME, Initialize)
 }
+
+static Napi::Object Initialize(Napi::Env env, Napi::Object exports)
+{
+    return PFNC::Initialize(env, exports);
+}
+
+NODE_API_MODULE(NODE_GYP_MODULE_NAME, Initialize)
